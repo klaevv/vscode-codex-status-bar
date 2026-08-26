@@ -1,0 +1,57 @@
+{
+  "name": "vscode-codex-status-bar",
+  "displayName": "Codex Status Bar",
+  "description": "Show Codex CLI rate-limit usage in the VS Code status bar.",
+  "version": "0.1.0",
+  "publisher": "klaevv",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/klaevv/vscode-codex-status-bar.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Other"],
+  "main": "./out/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "codexStatusBar.refresh", "title": "Codex Status Bar: Refresh" },
+      { "command": "codexStatusBar.showUsage", "title": "Codex Status Bar: Show Usage" },
+      { "command": "codexStatusBar.openSessionsFolder", "title": "Codex Status Bar: Open Sessions Folder" }
+    ],
+    "configuration": {
+      "title": "Codex Status Bar",
+      "properties": {
+        "codexStatusBar.codexHome": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the Codex home directory. Empty means use ~/.codex."
+        },
+        "codexStatusBar.refreshIntervalSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 5,
+          "description": "How often to re-read the latest rollout file, in seconds."
+        },
+        "codexStatusBar.lookbackDays": {
+          "type": "number",
+          "default": 7,
+          "minimum": 1,
+          "description": "How many days back to search for rollout files."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
