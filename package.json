@@ -2,6 +2,7 @@
   "name": "vscode-codex-status-bar",
   "displayName": "Codex Status Bar",
   "description": "Unofficial community extension showing Codex CLI rate-limit usage in the VS Code status bar.",
+  "icon": "media/icon.png",
   "version": "0.1.0",
   "publisher": "Appforge",
   "license": "MIT",
