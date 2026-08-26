@@ -1,7 +1,8 @@
 # Codex Status Bar
 
-A minimal VS Code extension that shows OpenAI Codex CLI rate-limit usage in
-the status bar. Reads local rollout files only — no network calls, no auth.
+A minimal, unofficial VS Code extension that shows OpenAI Codex CLI rate-limit
+usage in the status bar. Reads local rollout files only — no network calls, no
+auth.
 
 ## Features
 
@@ -21,6 +22,11 @@ Codex CLI writes rollout files to:
 The extension scans recent rollouts and uses the latest `token_count` event
 with rate-limit data. It never writes to these files or calls out to the
 network.
+
+The rollout JSONL structure and its `rate_limits` field are undocumented Codex
+CLI implementation details, not a stable public API. They may change without
+notice and break this extension. See the official [Codex CLI documentation](https://learn.chatgpt.com/docs/codex/cli)
+and [documentation index](https://learn.chatgpt.com/docs/llms.txt).
 
 ## Settings
 
@@ -43,6 +49,7 @@ network.
 ```sh
 npm install
 npm run compile
+npm test
 ```
 
 Press `F5` to launch an Extension Development Host.
@@ -51,3 +58,5 @@ Press `F5` to launch an Extension Development Host.
 
 - Codex `exec` mode may emit `rate_limits: null`; those events are skipped.
 - Usage only updates as often as Codex writes new rollout data.
+- Codex CLI rollout formats can change without notice because they are not a
+  supported integration API.

@@ -1,0 +1,5 @@
+not json
+{"timestamp":"2026-08-26T08:00:00.000Z","payload":{"type":"other"}}
+{"timestamp":"2026-08-26T08:30:00.000Z","payload":{"type":"token_count","rate_limits":null}}
+{"timestamp":"2026-08-26T09:30:00.000Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":35,"window_minutes":300,"resets_at":1787738400},"secondary":null}}}
+{"broken":

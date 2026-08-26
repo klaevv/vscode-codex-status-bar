@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { getReset } from "./reset";
 import { RateLimitWindow, RateLimits, Snapshot, WindowSlot } from "./types";
 
 const STATUS_BAR_PRIORITY = 100;
@@ -43,28 +44,6 @@ function formatDuration(totalSeconds: number): string {
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
-}
-
-interface ResetInfo {
-  secondsRemaining: number;
-  resetAt: Date;
-}
-
-function getReset(window: RateLimitWindow, capturedAt: Date): ResetInfo | null {
-  let resetAt: Date | null = null;
-  if (typeof window.resets_at === "number" && Number.isFinite(window.resets_at)) {
-    resetAt = new Date(window.resets_at * 1000);
-  } else if (
-    typeof window.resets_in_seconds === "number" &&
-    Number.isFinite(window.resets_in_seconds)
-  ) {
-    resetAt = new Date(capturedAt.getTime() + window.resets_in_seconds * 1000);
-  }
-  if (!resetAt || !Number.isFinite(resetAt.getTime())) return null;
-  return {
-    secondsRemaining: Math.max(0, Math.floor((resetAt.getTime() - Date.now()) / 1000)),
-    resetAt,
-  };
 }
 
 interface LabeledWindow {

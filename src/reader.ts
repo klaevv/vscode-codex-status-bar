@@ -7,6 +7,8 @@ import { RateLimits, Snapshot } from "./types";
 export interface ReaderOptions {
   codexHome?: string;
   lookbackDays?: number;
+  /** Internal clock override for deterministic tests. */
+  now?: Date;
 }
 
 export function resolveCodexHome(codexHome?: string): string {
@@ -24,16 +26,24 @@ interface RolloutFile {
   mtimeMs: number;
 }
 
-function listRolloutFiles(sessionsDir: string, lookbackDays: number): RolloutFile[] {
+interface RateLimitEvent {
+  rateLimits: RateLimits;
+  capturedAt: Date;
+}
+
+function listRolloutFiles(sessionsDir: string, lookbackDays: number, now: Date): RolloutFile[] {
   const out: RolloutFile[] = [];
-  const now = new Date();
+  const localNoon = new Date(now);
+  localNoon.setHours(12, 0, 0, 0);
+
   for (let i = 0; i < lookbackDays; i++) {
-    const d = new Date(now.getTime() - i * 86400 * 1000);
+    const d = new Date(localNoon);
+    d.setDate(localNoon.getDate() - i);
     const dayDir = path.join(
       sessionsDir,
-      String(d.getUTCFullYear()),
-      String(d.getUTCMonth() + 1).padStart(2, "0"),
-      String(d.getUTCDate()).padStart(2, "0"),
+      String(d.getFullYear()),
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0"),
     );
     let entries: fs.Dirent[];
     try {
@@ -57,7 +67,13 @@ function listRolloutFiles(sessionsDir: string, lookbackDays: number): RolloutFil
   return out;
 }
 
-function extractRateLimits(line: string): RateLimits | null {
+function parseEventTimestamp(value: unknown): Date | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const timestamp = new Date(value);
+  return Number.isFinite(timestamp.getTime()) ? timestamp : null;
+}
+
+function extractRateLimitEvent(line: string, fallbackCapturedAt: Date): RateLimitEvent | null {
   let parsed: any;
   try {
     parsed = JSON.parse(line);
@@ -68,21 +84,37 @@ function extractRateLimits(line: string): RateLimits | null {
   if (payload?.type !== "token_count") return null;
   const rl = payload?.rate_limits;
   if (!rl || (!rl.primary && !rl.secondary)) return null;
-  return { primary: rl.primary ?? null, secondary: rl.secondary ?? null };
+  return {
+    rateLimits: { primary: rl.primary ?? null, secondary: rl.secondary ?? null },
+    capturedAt: parseEventTimestamp(parsed?.timestamp) ?? fallbackCapturedAt,
+  };
 }
 
-async function lastRateLimitsInFile(filePath: string): Promise<RateLimits | null> {
+async function lastRateLimitsInFile(file: RolloutFile): Promise<Snapshot | null> {
   // Sessions can be long; scan line-by-line and keep the last hit instead of
   // loading the whole file into memory.
   return new Promise((resolve, reject) => {
-    let latest: RateLimits | null = null;
-    const stream = fs.createReadStream(filePath, { encoding: "utf8" });
+    let latest: RateLimitEvent | null = null;
+    const fallbackCapturedAt = new Date(file.mtimeMs);
+    const stream = fs.createReadStream(file.fullPath, { encoding: "utf8" });
     const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
     rl.on("line", (line) => {
-      const extracted = extractRateLimits(line);
-      if (extracted) latest = extracted;
+      const event = extractRateLimitEvent(line, fallbackCapturedAt);
+      if (event && (!latest || event.capturedAt.getTime() >= latest.capturedAt.getTime())) {
+        latest = event;
+      }
     });
-    rl.on("close", () => resolve(latest));
+    rl.on("close", () => {
+      resolve(
+        latest
+          ? {
+              rateLimits: latest.rateLimits,
+              sourceFile: file.fullPath,
+              capturedAt: latest.capturedAt,
+            }
+          : null,
+      );
+    });
     rl.on("error", reject);
     stream.on("error", reject);
   });
@@ -91,13 +123,22 @@ async function lastRateLimitsInFile(filePath: string): Promise<RateLimits | null
 export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snapshot | null> {
   const home = resolveCodexHome(opts.codexHome);
   const sessionsDir = path.join(home, "sessions");
-  const lookbackDays = Math.max(1, opts.lookbackDays ?? 7);
+  const configuredLookback = opts.lookbackDays ?? 7;
+  const lookbackDays = Number.isFinite(configuredLookback)
+    ? Math.max(1, Math.floor(configuredLookback))
+    : 7;
+  const now = opts.now && Number.isFinite(opts.now.getTime()) ? opts.now : new Date();
+  let latest: Snapshot | null = null;
 
-  for (const file of listRolloutFiles(sessionsDir, lookbackDays)) {
-    const rateLimits = await lastRateLimitsInFile(file.fullPath);
-    if (rateLimits) {
-      return { rateLimits, sourceFile: file.fullPath, capturedAt: new Date(file.mtimeMs) };
+  for (const file of listRolloutFiles(sessionsDir, lookbackDays, now)) {
+    // A file cannot contain an event written after its own modification time.
+    // Since files are sorted newest-first, older files cannot beat this candidate.
+    if (latest && file.mtimeMs < latest.capturedAt.getTime()) break;
+
+    const candidate = await lastRateLimitsInFile(file);
+    if (candidate && (!latest || candidate.capturedAt.getTime() > latest.capturedAt.getTime())) {
+      latest = candidate;
     }
   }
-  return null;
+  return latest;
 }

@@ -1,0 +1,1 @@
+{"timestamp":"2026-03-08T12:00:00.000Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":15,"window_minutes":300,"resets_at":1772978400},"secondary":null}}}

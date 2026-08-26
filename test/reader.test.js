@@ -1,0 +1,227 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const test = require("node:test");
+const { readLatestSnapshot } = require("../out/reader");
+const { getReset } = require("../out/reset");
+
+const fixturesDir = path.join(__dirname, "fixtures");
+
+function createSessionHome(dayParts, files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "codex-status-test-"));
+  const dayDir = path.join(root, "sessions", ...dayParts);
+  fs.mkdirSync(dayDir, { recursive: true });
+
+  for (const file of files) {
+    const destination = path.join(dayDir, file.name);
+    fs.copyFileSync(path.join(fixturesDir, file.fixture), destination);
+    if (file.mtime) {
+      const mtime = new Date(file.mtime);
+      fs.utimesSync(destination, mtime, mtime);
+    }
+  }
+
+  return root;
+}
+
+async function withTimezone(timezone, callback) {
+  const previous = process.env.TZ;
+  process.env.TZ = timezone;
+  try {
+    return await callback();
+  } finally {
+    if (previous === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previous;
+    }
+  }
+}
+
+function removeAfterTest(t, root) {
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+}
+
+test("selects the newest event across concurrent session files", async (t) => {
+  await withTimezone("UTC", async () => {
+    const root = createSessionHome(["2026", "08", "26"], [
+      {
+        name: "rollout-newer-mtime.jsonl",
+        fixture: "older-event.jsonl",
+        mtime: "2026-08-26T11:00:00.000Z",
+      },
+      {
+        name: "rollout-newer-event.jsonl",
+        fixture: "newer-event.jsonl",
+        mtime: "2026-08-26T10:00:00.000Z",
+      },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-26T12:00:00.000Z"),
+    });
+
+    assert.ok(snapshot);
+    assert.equal(path.basename(snapshot.sourceFile), "rollout-newer-event.jsonl");
+    assert.equal(snapshot.capturedAt.toISOString(), "2026-08-26T09:00:00.000Z");
+    assert.equal(snapshot.rateLimits.primary.used_percent, 20);
+  });
+});
+
+test("uses local session dates ahead of UTC", async (t) => {
+  await withTimezone("Pacific/Kiritimati", async () => {
+    const root = createSessionHome(["2026", "08", "27"], [
+      { name: "rollout-positive-offset.jsonl", fixture: "positive-offset.jsonl" },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-26T10:30:00.000Z"),
+    });
+
+    assert.ok(snapshot);
+    assert.equal(path.basename(snapshot.sourceFile), "rollout-positive-offset.jsonl");
+  });
+});
+
+test("uses local session dates behind UTC", async (t) => {
+  await withTimezone("America/Los_Angeles", async () => {
+    const root = createSessionHome(["2026", "08", "26"], [
+      { name: "rollout-negative-offset.jsonl", fixture: "negative-offset.jsonl" },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-27T06:30:00.000Z"),
+    });
+
+    assert.ok(snapshot);
+    assert.equal(path.basename(snapshot.sourceFile), "rollout-negative-offset.jsonl");
+  });
+});
+
+test("walks local calendar days across a daylight-saving transition", async (t) => {
+  await withTimezone("America/New_York", async () => {
+    const root = createSessionHome(["2026", "03", "08"], [
+      { name: "rollout-dst.jsonl", fixture: "dst-previous-day.jsonl" },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 2,
+      now: new Date("2026-03-09T04:30:00.000Z"),
+    });
+
+    assert.ok(snapshot);
+    assert.equal(path.basename(snapshot.sourceFile), "rollout-dst.jsonl");
+  });
+});
+
+test("calculates legacy reset times from the event timestamp", async (t) => {
+  await withTimezone("UTC", async () => {
+    const root = createSessionHome(["2026", "08", "26"], [
+      {
+        name: "rollout-legacy.jsonl",
+        fixture: "legacy-reset.jsonl",
+        mtime: "2026-08-26T12:00:00.000Z",
+      },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-26T12:30:00.000Z"),
+    });
+
+    assert.ok(snapshot);
+    assert.equal(snapshot.capturedAt.toISOString(), "2026-08-26T09:00:00.000Z");
+    const reset = getReset(
+      snapshot.rateLimits.primary,
+      snapshot.capturedAt,
+      new Date("2026-08-26T09:30:00.000Z"),
+    );
+    assert.ok(reset);
+    assert.equal(reset.resetAt.toISOString(), "2026-08-26T10:00:00.000Z");
+    assert.equal(reset.secondsRemaining, 1800);
+  });
+});
+
+test("skips malformed and unsupported JSONL records", async (t) => {
+  await withTimezone("UTC", async () => {
+    const root = createSessionHome(["2026", "08", "26"], [
+      {
+        name: "rollout-invalid-only.jsonl",
+        fixture: "invalid-only.jsonl",
+        mtime: "2026-08-26T11:00:00.000Z",
+      },
+      {
+        name: "rollout-mixed.jsonl",
+        fixture: "malformed-mixed.jsonl",
+        mtime: "2026-08-26T10:00:00.000Z",
+      },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-26T12:00:00.000Z"),
+    });
+
+    assert.ok(snapshot);
+    assert.equal(path.basename(snapshot.sourceFile), "rollout-mixed.jsonl");
+    assert.equal(snapshot.rateLimits.primary.used_percent, 35);
+  });
+});
+
+test("returns null when no file contains a supported rate-limit record", async (t) => {
+  await withTimezone("UTC", async () => {
+    const root = createSessionHome(["2026", "08", "26"], [
+      { name: "rollout-invalid-only.jsonl", fixture: "invalid-only.jsonl" },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-26T12:00:00.000Z"),
+    });
+
+    assert.equal(snapshot, null);
+  });
+});
+
+test("falls back to file mtime when an event timestamp is missing or invalid", async (t) => {
+  await withTimezone("UTC", async () => {
+    const cases = [
+      ["invalid-timestamp.jsonl", "2026-08-26T11:45:00.000Z"],
+      ["missing-timestamp.jsonl", "2026-08-26T11:50:00.000Z"],
+    ];
+
+    for (const [fixture, mtime] of cases) {
+      const root = createSessionHome(["2026", "08", "26"], [
+        { name: `rollout-${fixture}`, fixture, mtime },
+      ]);
+      removeAfterTest(t, root);
+
+      const snapshot = await readLatestSnapshot({
+        codexHome: root,
+        lookbackDays: 1,
+        now: new Date("2026-08-26T12:00:00.000Z"),
+      });
+
+      assert.ok(snapshot);
+      assert.equal(snapshot.capturedAt.toISOString(), mtime);
+    }
+  });
+});

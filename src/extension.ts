@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { createCoalescedRunner } from "./coalescedTask";
 import { readLatestSnapshot, resolveCodexHome } from "./reader";
 import { createUsageQuickPickItems, StatusBar } from "./statusBar";
 import { Snapshot } from "./types";
@@ -16,7 +17,7 @@ function getConfig() {
   };
 }
 
-async function refresh() {
+const refresh = createCoalescedRunner(async () => {
   if (!statusBar) return;
   try {
     lastSnapshot = await readLatestSnapshot(getConfig());
@@ -24,8 +25,8 @@ async function refresh() {
     lastSnapshot = null;
     console.error("[codex-status-bar] read failed:", err);
   }
-  statusBar.update(lastSnapshot);
-}
+  statusBar?.update(lastSnapshot);
+});
 
 function restartTimer() {
   if (timer) clearInterval(timer);
@@ -74,4 +75,5 @@ export function activate(context: vscode.ExtensionContext) {
 export function deactivate() {
   if (timer) clearInterval(timer);
   statusBar?.dispose();
+  statusBar = undefined;
 }
