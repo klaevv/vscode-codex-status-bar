@@ -1,6 +1,6 @@
 # Codex Status Bar
 
-A minimal, unofficial VS Code extension that shows OpenAI Codex CLI rate-limit
+A lightweight VS Code extension that shows OpenAI Codex CLI rate-limit
 usage in the status bar. Reads local rollout files only — no network calls, no
 auth.
 
