@@ -63,7 +63,7 @@ function listRolloutFiles(sessionsDir: string, lookbackDays: number, now: Date):
       }
     }
   }
-  out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  out.sort((a, b) => b.mtimeMs - a.mtimeMs || (a.fullPath < b.fullPath ? -1 : a.fullPath > b.fullPath ? 1 : 0));
   return out;
 }
 
@@ -131,10 +131,10 @@ export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snap
   let latest: Snapshot | null = null;
 
   for (const file of listRolloutFiles(sessionsDir, lookbackDays, now)) {
-    // A file cannot contain an event written after its own modification time.
-    // Since files are sorted newest-first, older files cannot beat this candidate.
-    if (latest && file.mtimeMs < latest.capturedAt.getTime()) break;
-
+    // Every file in the lookback window is scanned: a copied or restored file
+    // can have an mtime older than the events it contains, so mtime does not
+    // bound event time. Ties on event time keep the first file in scan order
+    // (mtime descending, then path ascending).
     const candidate = await lastRateLimitsInFile(file);
     if (candidate && (!latest || candidate.capturedAt.getTime() > latest.capturedAt.getTime())) {
       latest = candidate;
