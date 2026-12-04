@@ -7,20 +7,36 @@ import { extractRateLimitEvent, pickLatestEvent, RateLimitEvent } from "./rollou
 import { Snapshot } from "./types";
 
 export interface ReaderOptions {
-  codexHome?: string;
+  codexHome?: unknown;
   lookbackDays?: number;
   /** Internal clock override for deterministic tests. */
   now?: Date;
 }
 
-export function resolveCodexHome(codexHome?: string): string {
-  if (codexHome && codexHome.trim().length > 0) {
-    if (codexHome.startsWith("~")) {
-      return path.join(os.homedir(), codexHome.slice(1));
-    }
-    return codexHome;
-  }
-  return path.join(os.homedir(), ".codex");
+// Check path syntax before any I/O; this is a syntax check, not a locality
+// check. Accept only a POSIX "/x" or a Windows "X:\" / "X:/" prefix, so UNC,
+// URL, relative and drive-relative values are rejected. The prefix is tested
+// again on the joined result because normalising ".." can re-form a UNC prefix
+// (for example "/dir/../\\host/share"). ".." segments are otherwise allowed.
+// null and undefined mean "use the default".
+export function resolveSessionsDir(
+  codexHome?: unknown,
+  pathApi = path,
+  userHome = os.homedir(),
+): string | undefined {
+  if (codexHome != null && typeof codexHome !== "string") return undefined;
+  const trimmed = codexHome?.trim();
+  const configured = trimmed ? trimmed : "~/.codex";
+  const windows = pathApi.sep === "\\";
+  const homeRelative = configured === "~" || configured.startsWith("~/") ||
+    (windows && configured.startsWith("~\\"));
+  const root = homeRelative ? userHome : configured;
+  const localPrefix = windows ? /^[a-z]:[\\/]/i : /^\/(?![\\/])/;
+  if (configured.includes("\0") || root.includes("\0") || !localPrefix.test(root)) return undefined;
+
+  const homeSuffix = homeRelative ? configured.slice(1) : "";
+  const sessionsDir = pathApi.join(root, homeSuffix, "sessions");
+  return localPrefix.test(sessionsDir) ? sessionsDir : undefined;
 }
 
 interface RolloutFile {
@@ -92,8 +108,8 @@ async function lastRateLimitsInFile(file: RolloutFile): Promise<Snapshot | null>
 }
 
 export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snapshot | null> {
-  const home = resolveCodexHome(opts.codexHome);
-  const sessionsDir = path.join(home, "sessions");
+  const sessionsDir = resolveSessionsDir(opts.codexHome);
+  if (!sessionsDir) return null;
   const lookbackDays = normalizeLookbackDays(opts.lookbackDays);
   const now = opts.now && Number.isFinite(opts.now.getTime()) ? opts.now : new Date();
   let latest: Snapshot | null = null;

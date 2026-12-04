@@ -41,7 +41,8 @@
         "codexStatusBar.codexHome": {
           "type": "string",
           "default": "",
-          "description": "Path to the Codex home directory. Empty means use ~/.codex."
+          "scope": "machine",
+          "description": "Absolute path to the Codex home directory (local storage; the path check is syntax only). ~ or a leading ~/ uses your home directory (~ alone is your home, not ~/.codex). Empty means use ~/.codex."
         },
         "codexStatusBar.refreshIntervalSeconds": {
           "type": "integer",
