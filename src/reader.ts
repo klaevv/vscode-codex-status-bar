@@ -3,7 +3,8 @@ import * as path from "path";
 import * as os from "os";
 import * as readline from "readline";
 import { normalizeLookbackDays } from "./limits";
-import { RateLimits, Snapshot } from "./types";
+import { extractRateLimitEvent, pickLatestEvent, RateLimitEvent } from "./rolloutParser";
+import { Snapshot } from "./types";
 
 export interface ReaderOptions {
   codexHome?: string;
@@ -25,11 +26,6 @@ export function resolveCodexHome(codexHome?: string): string {
 interface RolloutFile {
   fullPath: string;
   mtimeMs: number;
-}
-
-interface RateLimitEvent {
-  rateLimits: RateLimits;
-  capturedAt: Date;
 }
 
 function listRolloutFiles(sessionsDir: string, lookbackDays: number, now: Date): RolloutFile[] {
@@ -68,29 +64,6 @@ function listRolloutFiles(sessionsDir: string, lookbackDays: number, now: Date):
   return out;
 }
 
-function parseEventTimestamp(value: unknown): Date | null {
-  if (typeof value !== "string" && typeof value !== "number") return null;
-  const timestamp = new Date(value);
-  return Number.isFinite(timestamp.getTime()) ? timestamp : null;
-}
-
-function extractRateLimitEvent(line: string, fallbackCapturedAt: Date): RateLimitEvent | null {
-  let parsed: any;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  const payload = parsed?.payload ?? parsed;
-  if (payload?.type !== "token_count") return null;
-  const rl = payload?.rate_limits;
-  if (!rl || (!rl.primary && !rl.secondary)) return null;
-  return {
-    rateLimits: { primary: rl.primary ?? null, secondary: rl.secondary ?? null },
-    capturedAt: parseEventTimestamp(parsed?.timestamp) ?? fallbackCapturedAt,
-  };
-}
-
 async function lastRateLimitsInFile(file: RolloutFile): Promise<Snapshot | null> {
   // Sessions can be long; scan line-by-line and keep the last hit instead of
   // loading the whole file into memory.
@@ -100,10 +73,7 @@ async function lastRateLimitsInFile(file: RolloutFile): Promise<Snapshot | null>
     const stream = fs.createReadStream(file.fullPath, { encoding: "utf8" });
     const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
     rl.on("line", (line) => {
-      const event = extractRateLimitEvent(line, fallbackCapturedAt);
-      if (event && (!latest || event.capturedAt.getTime() >= latest.capturedAt.getTime())) {
-        latest = event;
-      }
+      latest = pickLatestEvent(latest, extractRateLimitEvent(line, fallbackCapturedAt));
     });
     rl.on("close", () => {
       resolve(
