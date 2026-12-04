@@ -77,6 +77,11 @@ test("an invalid user Codex home reaches neither the filesystem nor folder revea
   await stub.vscode.commands.executeCommand("codexStatusBar.openSessionsFolder");
   assert.equal(readDir.mock.callCount(), 0);
   assert.equal(stub.state.commandCalls.some((call) => call.id === "revealFileInOS"), false);
+  assert.match(stub.state.messages.at(-1), /Remote Settings/);
+
+  await stub.vscode.commands.executeCommand("codexStatusBar.showUsage");
+  assert.match(stub.state.messages.at(-1), /absolute path/);
+  assert.doesNotMatch(stub.state.messages.at(-1), /No Codex rollout/);
 });
 
 test("changing the Codex home alternates snapshot -> placeholder -> snapshot", async (t) => {

@@ -5,13 +5,16 @@ import { readLatestSnapshot, resolveSessionsDir } from "./reader";
 import { createUsageQuickPickItems, StatusBar } from "./statusBar";
 import { Snapshot } from "./types";
 
+const INVALID_HOME_MESSAGE =
+  "Set Codex home to an absolute path on this machine in User Settings (or Remote Settings in a remote window).";
+
 let current: Activation | undefined;
 
 function getConfig() {
   const c = vscode.workspace.getConfiguration("codexStatusBar");
   return {
     // Read only the user value even if VS Code supplies a workspace override.
-    codexHome: c.inspect<string>("codexHome")?.globalValue,
+    codexHome: c.inspect<unknown>("codexHome")?.globalValue,
     refreshIntervalSeconds: c.get<number>("refreshIntervalSeconds", 60),
     lookbackDays: c.get<number>("lookbackDays", 7),
   };
@@ -66,9 +69,10 @@ class Activation {
 
   async showUsage() {
     if (!this.lastSnapshot) {
-      await vscode.window.showInformationMessage(
-        "No Codex rollout files found. Start a Codex session to populate usage.",
-      );
+      const message = resolveSessionsDir(getConfig().codexHome)
+        ? "No Codex rollout files found. Start a Codex session to populate usage."
+        : INVALID_HOME_MESSAGE;
+      await vscode.window.showInformationMessage(message);
       return;
     }
     await vscode.window.showQuickPick(createUsageQuickPickItems(this.lastSnapshot), {
@@ -99,9 +103,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("codexStatusBar.openSessionsFolder", async () => {
       const sessionsDir = resolveSessionsDir(getConfig().codexHome);
       if (!sessionsDir) {
-        await vscode.window.showInformationMessage(
-          "Set Codex home to an absolute path on this machine in User Settings.",
-        );
+        void vscode.window.showInformationMessage(INVALID_HOME_MESSAGE);
         return;
       }
       await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(sessionsDir));

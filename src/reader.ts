@@ -7,7 +7,7 @@ import { extractRateLimitEvent, pickLatestEvent, RateLimitEvent } from "./rollou
 import { Snapshot } from "./types";
 
 export interface ReaderOptions {
-  codexHome?: string;
+  codexHome?: unknown;
   lookbackDays?: number;
   /** Internal clock override for deterministic tests. */
   now?: Date;
@@ -21,7 +21,8 @@ export function resolveSessionsDir(
   userHome = os.homedir(),
 ): string | undefined {
   if (codexHome !== undefined && typeof codexHome !== "string") return undefined;
-  const configured = codexHome?.trim() ? codexHome : "~/.codex";
+  const trimmed = codexHome?.trim();
+  const configured = trimmed ? trimmed : "~/.codex";
   const windows = pathApi.sep === "\\";
   const homeRelative = configured === "~" || configured.startsWith("~/") ||
     (windows && configured.startsWith("~\\"));
@@ -114,7 +115,17 @@ export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snap
     // can have an mtime older than the events it contains, so mtime does not
     // bound event time. Ties on event time keep the first file in scan order
     // (mtime descending, then path ascending).
-    const candidate = await lastRateLimitsInFile(file);
+    let candidate: Snapshot | null;
+    try {
+      candidate = await lastRateLimitsInFile(file);
+    } catch {
+      // Unreadable (permissions, vanished before open, I/O error): skip the whole
+      // file, partial lines included, so it cannot hide the others. Silent on
+      // purpose: the error can carry the rollout path, and redacted
+      // observability belongs to #11. If every file is skipped the result is
+      // null, shown like "no data".
+      continue;
+    }
     if (candidate && (!latest || candidate.capturedAt.getTime() > latest.capturedAt.getTime())) {
       latest = candidate;
     }
