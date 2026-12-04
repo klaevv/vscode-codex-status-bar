@@ -6,13 +6,14 @@ import {
   EMPTY_TOOLTIP,
   formatStatusText,
   renderTooltipMarkdown,
+  Severity,
   usageSeverity,
 } from "./usageFormat";
 import { Snapshot } from "./types";
 
 const STATUS_BAR_PRIORITY = 100;
 
-const SEVERITY_COLOR: Record<string, string | undefined> = {
+const SEVERITY_COLOR: Partial<Record<Severity, string>> = {
   error: "statusBarItem.errorBackground",
   warning: "statusBarItem.warningBackground",
 };
@@ -50,6 +51,8 @@ export class StatusBar {
   }
 }
 
+// Host seam: extension.ts imports the picker items from the UI module; the
+// content itself comes from the pure usageFormat module.
 export function createUsageQuickPickItems(snapshot: Snapshot): vscode.QuickPickItem[] {
   return buildUsagePickItems(snapshot);
 }

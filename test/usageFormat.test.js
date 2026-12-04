@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
+// node --test runs each file in its own process, so no vscode stub is registered
+// here; a future `vscode` import in the module under test would fail this load.
 test("usageFormat loads in plain Node without a vscode module", () => {
   assert.throws(() => require("vscode"), /Cannot find module 'vscode'/);
   require("../out/usageFormat");
@@ -42,6 +44,12 @@ test("severity thresholds at 75 and 90", () => {
   assert.equal(sev(89.9), "warning");
   assert.equal(sev(90), "error");
   assert.equal(sev(10, 95), "error");
+});
+
+test("severity treats missing or non-finite used_percent as none", () => {
+  for (const used_percent of [null, undefined, NaN]) {
+    assert.equal(f.usageSeverity([{ label: "x", window: { used_percent } }]), "none");
+  }
 });
 
 test("status text, segments and legacy resets", () => {

@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
+// node --test runs each file in its own process, so no vscode stub is registered
+// here; a future `vscode` import in the module under test would fail this load.
 test("parser loads in plain Node without a vscode module", () => {
   assert.throws(() => require("vscode"), /Cannot find module 'vscode'/);
   const parser = require("../out/rolloutParser");

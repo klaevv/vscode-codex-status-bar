@@ -88,8 +88,7 @@ export function usageSeverity(windows: LabeledWindow[]): Severity {
 }
 
 export function renderTooltipMarkdown(snapshot: Snapshot, windows: LabeledWindow[]): string {
-  let md = "";
-  md += "**Codex usage**\n\n";
+  let md = "**Codex usage**\n\n";
   if (windows.length === 0) {
     md += "No rate-limit windows reported\n";
   } else {
