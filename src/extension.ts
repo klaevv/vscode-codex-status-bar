@@ -6,7 +6,7 @@ import { createUsageQuickPickItems, StatusBar } from "./statusBar";
 import { Snapshot } from "./types";
 
 const INVALID_HOME_MESSAGE =
-  "Set Codex home to an absolute path on this machine in User Settings (or Remote Settings in a remote window).";
+  "Set Codex home to an absolute local path in User Settings (or Remote Settings in a remote window).";
 
 let current: Activation | undefined;
 

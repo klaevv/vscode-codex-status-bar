@@ -32,7 +32,7 @@ and [documentation index](https://learn.chatgpt.com/docs/llms.txt).
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `codexStatusBar.codexHome` | `""` | Absolute path to the Codex home directory. A leading `~/` uses your home directory. Empty means `~/.codex`. Set this in User Settings or Remote Settings for the extension host. |
+| `codexStatusBar.codexHome` | `""` | Absolute path to the Codex home directory. `~` or a leading `~/` uses your home directory (`~` alone means your home, not `~/.codex`; `~user` is not supported). Empty means `~/.codex`. Set this in User Settings, or Remote Settings in a remote window; workspace values are ignored. |
 | `codexStatusBar.refreshIntervalSeconds` | `60` | How often to re-read the latest rollout file, in whole seconds (5–86400). |
 | `codexStatusBar.lookbackDays` | `7` | How many days back to search for rollout files (1–365). |
 
@@ -42,7 +42,7 @@ and [documentation index](https://learn.chatgpt.com/docs/llms.txt).
 | --- | --- |
 | **Codex Status Bar: Refresh** | Re-scan and update the status bar. |
 | **Codex Status Bar: Show Usage** | Show the usage summary quick-pick. |
-| **Codex Status Bar: Open Sessions Folder** | Reveal `~/.codex/sessions` in the OS. |
+| **Codex Status Bar: Open Sessions Folder** | Reveal the `sessions` folder of the Codex home in the OS. |
 
 ## Development
 
@@ -57,8 +57,8 @@ Press `F5` to launch an Extension Development Host.
 ## Privacy
 
 The extension reads the Codex home setting at user scope on the extension host.
-It rejects UNC paths, URLs, and paths relative to the working directory before
-reading rollouts or revealing the sessions folder.
+It rejects UNC paths, URLs, and relative paths before reading rollouts or
+revealing the sessions folder; `..` segments are not rejected.
 
 The extension works fully offline and makes no network requests, authentication
 or telemetry. It reads rollout files under the Codex home's `sessions` folder
@@ -69,8 +69,12 @@ for the terms; known gaps are marked `TODO(#…)` there.
 
 ## Limitations
 
-- Choose a Codex home on local storage. The path check cannot identify network
-  mounts, mapped drives, or links to remote storage.
+- Choose a Codex home on local storage. The path check is syntax only: it
+  cannot identify network mounts, mapped drives, or links to remote storage.
+  On Windows, a user profile that is itself a UNC path cannot supply the
+  default or `~`; set an absolute drive path instead.
+- A Codex home set only in workspace settings is ignored, and an invalid value
+  leaves the status bar on its placeholder; Show Usage explains why.
 - Codex `exec` mode may emit `rate_limits: null`; those events are skipped.
 - Usage only updates as often as Codex writes new rollout data.
 - Codex CLI rollout formats can change without notice because they are not a

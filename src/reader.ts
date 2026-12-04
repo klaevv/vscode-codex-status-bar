@@ -13,14 +13,18 @@ export interface ReaderOptions {
   now?: Date;
 }
 
-// Check path syntax before any I/O. On Windows, isAbsolute also accepts UNC
-// paths and paths rooted on the current drive, so require a drive letter.
+// Check path syntax before any I/O; this is a syntax check, not a locality
+// check. Accept only a POSIX "/x" or a Windows "X:\" / "X:/" prefix, so UNC,
+// URL, relative and drive-relative values are rejected. The prefix is tested
+// again on the joined result because normalising ".." can re-form a UNC prefix
+// (for example "/dir/../\\host/share"). ".." segments are otherwise allowed.
+// null and undefined mean "use the default".
 export function resolveSessionsDir(
   codexHome?: unknown,
   pathApi = path,
   userHome = os.homedir(),
 ): string | undefined {
-  if (codexHome !== undefined && typeof codexHome !== "string") return undefined;
+  if (codexHome != null && typeof codexHome !== "string") return undefined;
   const trimmed = codexHome?.trim();
   const configured = trimmed ? trimmed : "~/.codex";
   const windows = pathApi.sep === "\\";

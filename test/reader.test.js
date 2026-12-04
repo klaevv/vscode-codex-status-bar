@@ -285,6 +285,13 @@ test("resolves native absolute paths and home-relative paths on POSIX and Window
   assert.equal(resolveSessionsDir("D:/codex home", path.win32, windowsHome), String.raw`D:\codex home\sessions`);
 });
 
+test("null and undefined fall back to the default home", () => {
+  for (const input of [null, undefined]) {
+    assert.equal(resolveSessionsDir(input, path.posix, "/home/example"), "/home/example/.codex/sessions");
+  }
+  assert.equal(resolveSessionsDir(0, path.posix, "/home/example"), undefined);
+});
+
 test("trims surrounding whitespace from the configured home", () => {
   assert.equal(resolveSessionsDir("/codex ", path.posix, "/home/example"), "/codex/sessions");
   assert.equal(resolveSessionsDir("\n~/.custom\t", path.posix, "/home/example"), "/home/example/.custom/sessions");
@@ -306,7 +313,8 @@ test("rejects ambiguous and remote path syntax on POSIX and Windows", () => {
       "C:relative",
       "~another-user",
       "/has\0nul",
-      null,
+      0,
+      {},
     ]) {
       assert.equal(resolveSessionsDir(input, pathApi, userHome), undefined, JSON.stringify(input));
     }

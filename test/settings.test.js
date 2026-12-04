@@ -80,7 +80,7 @@ test("an invalid user Codex home reaches neither the filesystem nor folder revea
   assert.match(stub.state.messages.at(-1), /Remote Settings/);
 
   await stub.vscode.commands.executeCommand("codexStatusBar.showUsage");
-  assert.match(stub.state.messages.at(-1), /absolute path/);
+  assert.match(stub.state.messages.at(-1), /absolute local path/);
   assert.doesNotMatch(stub.state.messages.at(-1), /No Codex rollout/);
 });
 
