@@ -72,6 +72,52 @@ test("selects the newest event across concurrent session files", async (t) => {
   });
 });
 
+test("selects the newest event even when its file mtime is older (restored file)", async (t) => {
+  await withTimezone("UTC", async () => {
+    const root = createSessionHome(["2026", "08", "26"], [
+      {
+        name: "rollout-a-newer-mtime.jsonl",
+        fixture: "older-event.jsonl",
+        mtime: "2026-08-26T11:00:00.000Z",
+      },
+      {
+        name: "rollout-b-restored.jsonl",
+        fixture: "newer-event.jsonl",
+        mtime: "2026-08-26T07:00:00.000Z",
+      },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-26T12:00:00.000Z"),
+    });
+
+    assert.ok(snapshot);
+    assert.equal(path.basename(snapshot.sourceFile), "rollout-b-restored.jsonl");
+    assert.equal(snapshot.capturedAt.toISOString(), "2026-08-26T09:00:00.000Z");
+  });
+});
+
+test("breaks event-time ties deterministically by mtime then path", async (t) => {
+  await withTimezone("UTC", async () => {
+    const root = createSessionHome(["2026", "08", "26"], [
+      { name: "rollout-b.jsonl", fixture: "newer-event.jsonl", mtime: "2026-08-26T10:00:00.000Z" },
+      { name: "rollout-a.jsonl", fixture: "newer-event.jsonl", mtime: "2026-08-26T10:00:00.000Z" },
+    ]);
+    removeAfterTest(t, root);
+
+    const snapshot = await readLatestSnapshot({
+      codexHome: root,
+      lookbackDays: 1,
+      now: new Date("2026-08-26T12:00:00.000Z"),
+    });
+
+    assert.equal(path.basename(snapshot.sourceFile), "rollout-a.jsonl");
+  });
+});
+
 test("uses local session dates ahead of UTC", async (t) => {
   await withTimezone("Pacific/Kiritimati", async () => {
     const root = createSessionHome(["2026", "08", "27"], [
