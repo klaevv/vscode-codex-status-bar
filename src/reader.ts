@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import * as readline from "readline";
+import { normalizeLookbackDays } from "./limits";
 import { RateLimits, Snapshot } from "./types";
 
 export interface ReaderOptions {
@@ -123,10 +124,7 @@ async function lastRateLimitsInFile(file: RolloutFile): Promise<Snapshot | null>
 export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snapshot | null> {
   const home = resolveCodexHome(opts.codexHome);
   const sessionsDir = path.join(home, "sessions");
-  const configuredLookback = opts.lookbackDays ?? 7;
-  const lookbackDays = Number.isFinite(configuredLookback)
-    ? Math.max(1, Math.floor(configuredLookback))
-    : 7;
+  const lookbackDays = normalizeLookbackDays(opts.lookbackDays);
   const now = opts.now && Number.isFinite(opts.now.getTime()) ? opts.now : new Date();
   let latest: Snapshot | null = null;
 

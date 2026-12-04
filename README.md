@@ -33,8 +33,8 @@ and [documentation index](https://learn.chatgpt.com/docs/llms.txt).
 | Setting | Default | Description |
 | --- | --- | --- |
 | `codexStatusBar.codexHome` | `""` | Codex home directory. Empty means `~/.codex`. |
-| `codexStatusBar.refreshIntervalSeconds` | `60` | How often to re-read the latest rollout file. |
-| `codexStatusBar.lookbackDays` | `7` | How many days back to search for rollout files. |
+| `codexStatusBar.refreshIntervalSeconds` | `60` | How often to re-read the latest rollout file, in whole seconds (5–86400). |
+| `codexStatusBar.lookbackDays` | `7` | How many days back to search for rollout files (1–365). |
 
 ## Commands
 

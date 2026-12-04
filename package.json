@@ -44,15 +44,17 @@
           "description": "Path to the Codex home directory. Empty means use ~/.codex."
         },
         "codexStatusBar.refreshIntervalSeconds": {
-          "type": "number",
+          "type": "integer",
           "default": 60,
           "minimum": 5,
+          "maximum": 86400,
           "description": "How often to re-read the latest rollout file, in seconds."
         },
         "codexStatusBar.lookbackDays": {
-          "type": "number",
+          "type": "integer",
           "default": 7,
           "minimum": 1,
+          "maximum": 365,
           "description": "How many days back to search for rollout files."
         }
       }

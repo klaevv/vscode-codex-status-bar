@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { createCoalescedRunner } from "./coalescedTask";
+import { normalizeRefreshIntervalSeconds } from "./limits";
 import { readLatestSnapshot, resolveCodexHome } from "./reader";
 import { createUsageQuickPickItems, StatusBar } from "./statusBar";
 import { Snapshot } from "./types";
@@ -31,7 +32,7 @@ const refresh = createCoalescedRunner(async () => {
 function restartTimer() {
   if (timer) clearInterval(timer);
   const cfg = getConfig();
-  timer = setInterval(refresh, Math.max(5, cfg.refreshIntervalSeconds) * 1000);
+  timer = setInterval(refresh, normalizeRefreshIntervalSeconds(cfg.refreshIntervalSeconds) * 1000);
 }
 
 async function showUsage() {
