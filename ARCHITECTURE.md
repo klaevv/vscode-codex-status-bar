@@ -25,7 +25,7 @@ Supply chain and release integrity, then local data handling, then robustness, t
 
 ## Modularity
 
-- **The pure core computes; the shell wires.** Write logic as a function of bytes, text or a snapshot handed in. The shell connects it to VS Code, the disk and timers. The architecture test (planned in [#22](https://github.com/klaevv/vscode-codex-status-bar/issues/22)) assigns every module a side.
+- **The pure core computes; the shell wires.** Write logic as a function of bytes, text or a snapshot handed in. The shell connects it to VS Code, the disk and timers. `test/architecture.test.cjs` ([#22](https://github.com/klaevv/vscode-codex-status-bar/issues/22)) assigns every module a side and fails on a module that is unclassified.
 - **One concern, one home.** Disk access lives in the reader only.
 - **No side effects at module top level.** Registration, timers and I/O happen on activation.
 
@@ -43,8 +43,8 @@ Speed is last. The extension does little work: it reads recent rollout files on 
 
 ## Boundary changes
 
-Anything that widens what the extension reaches, stores, reads or runs, or who controls its build and release, needs the maintainer's sign-off first. That includes network hosts, persistence, dependencies, telemetry, activation, workflows, scripts and `.claude/`. Update the README's Privacy section in the same change.
+Anything that widens what the extension reaches, stores, reads or runs, or who controls its build and release, needs the maintainer's sign-off first. That includes network hosts, persistence, dependencies, telemetry, activation, workflows, scripts and `.claude/`. Update the README's Privacy section in the same change. The module map in `test/architecture.test.cjs` is where that boundary is recorded; editing it is a boundary change.
 
 ## Verification
 
-`npm run check` passes, and a behavior change gets a regression test. Invariants are enforced by tests as they land; until then review them by hand with the [adversarial review](.claude/skills/adversarial-review/SKILL.md). Exercise host behavior with F5.
+`npm run check` passes, and a behavior change gets a regression test. `test/architecture.test.cjs` is a best-effort tripwire for the core/shell split, imports of networking, process and disk modules, module-load side effects, and network calls during a synthetic run. It does not check that the reader never writes, which `vscode` APIs the shell calls, or obfuscated access; review those by hand with the [adversarial review](.claude/skills/adversarial-review/SKILL.md). Exercise host behavior with F5.

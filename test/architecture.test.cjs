@@ -1,4 +1,10 @@
-// Enforces the boundaries in ARCHITECTURE.md. Static checks parse src/ with the
+// Best-effort tripwire for the boundaries in ARCHITECTURE.md, not a sandbox.
+// It does NOT enforce: a write ban on the reader, which `vscode` APIs the shell
+// calls, or obfuscated access (module.require, process.binding, aliasing
+// globalThis). Review those by hand. Needs a compiled `out/`: run
+// `npm run compile` first (`npm run check` does). To change a boundary, edit
+// MODULES below; that is a boundary change and needs maintainer sign-off.
+// Static checks parse src/ with the
 // TypeScript parser (so renamed imports, `node:` prefixes, require(), dynamic
 // import() and re-exports are all seen); behavioral checks run the real code
 // with networking stubbed to throw. The checker itself is tested on inline
@@ -33,9 +39,21 @@ const DISK_MODULES = ["fs", "readline"];
 const NETWORK_MODULES = ["http", "https", "http2", "net", "tls", "dgram", "dns", "inspector"];
 const PROCESS_MODULES = ["child_process", "worker_threads", "cluster", "vm"];
 const NETWORK_GLOBALS = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"];
+// Dynamic code lets a file reach anything the import rules forbid.
+const DYNAMIC_CODE = ["eval", "Function"];
 const GLOBAL_OBJECTS = ["globalThis", "global", "self", "window"];
 // Builtins that are safe to construct while a module loads.
 const LOAD_TIME_NEW = ["Map", "Set", "RegExp", "Date", "Error"];
+
+/** Every TypeScript source under src/, as paths relative to src/ without extension. */
+function listSources(dir = SRC, prefix = "") {
+  const found = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) found.push(...listSources(path.join(dir, entry.name), `${prefix}${entry.name}/`));
+    else if (/\.[cm]?ts$/.test(entry.name)) found.push(prefix + entry.name.replace(/\.[cm]?ts$/, ""));
+  }
+  return found.sort();
+}
 
 /** "node:fs/promises" -> "fs"; "./x" stays as is. */
 function baseModule(specifier) {
@@ -83,6 +101,10 @@ function analyze(text, fileName = "fixture.ts") {
           parent.name === node);
       if ((!isMemberName || onGlobal) && !isDeclaration) globals.push(node.text);
     }
+    if (ts.isIdentifier(node) && DYNAMIC_CODE.includes(node.text)) {
+      const p = node.parent;
+      if (!(ts.isPropertyAccessExpression(p) && p.name === node) && !ts.isTypeReferenceNode(p)) globals.push(node.text);
+    }
     if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
       if (NETWORK_GLOBALS.includes(node.argumentExpression.text)) globals.push(node.argumentExpression.text);
     }
@@ -90,26 +112,48 @@ function analyze(text, fileName = "fixture.ts") {
   }
   visit(sf);
 
-  // Code that runs when the module loads: top-level statements, minus the
-  // bodies of functions and classes (which run only when called).
+  // Code that runs when the module loads: every top-level statement except
+  // declarations that only define things. Function bodies and instance class
+  // members run only when called, so they are skipped; static members,
+  // heritage clauses, computed keys, decorators, enum and namespace bodies run
+  // at load and are scanned.
   function scanLoadTime(node, where) {
-    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isClassLike(node)) {
+      if ((ts.getDecorators(node) || []).length) sideEffects.push(`${where}: decorator`);
+      for (const h of node.heritageClauses || []) scanLoadTime(h, where);
+      for (const m of node.members) {
+        if (m.name && ts.isComputedPropertyName(m.name)) scanLoadTime(m.name, where);
+        if (ts.isClassStaticBlockDeclaration(m)) scanLoadTime(m.body, where);
+        else if (ts.isPropertyDeclaration(m) && m.initializer && (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static)) {
+          scanLoadTime(m.initializer, where);
+        }
+      }
+      return;
+    }
     if (ts.isCallExpression(node) && node.expression.kind !== ts.SyntaxKind.ImportKeyword && !isCall(node, "require")) {
       sideEffects.push(`${where}: call ${node.expression.getText(sf)}(...)`);
     }
     if (ts.isNewExpression(node) && !LOAD_TIME_NEW.includes(node.expression.getText(sf))) {
       sideEffects.push(`${where}: new ${node.expression.getText(sf)}(...)`);
     }
+    if (ts.isTaggedTemplateExpression(node)) sideEffects.push(`${where}: tagged template`);
     if (ts.isAwaitExpression(node)) sideEffects.push(`${where}: top-level await`);
     ts.forEachChild(node, (child) => scanLoadTime(child, where));
   }
+  const DEFINITION_ONLY = [
+    ts.isImportDeclaration,
+    ts.isImportEqualsDeclaration,
+    ts.isExportDeclaration,
+    ts.isInterfaceDeclaration,
+    ts.isTypeAliasDeclaration,
+    ts.isFunctionDeclaration,
+  ];
   for (const stmt of sf.statements) {
-    if (ts.isExpressionStatement(stmt)) {
-      sideEffects.push(`expression statement: ${stmt.getText(sf).slice(0, 60)}`);
-    }
-    if (ts.isVariableStatement(stmt) || ts.isExpressionStatement(stmt) || ts.isExportAssignment(stmt)) {
-      scanLoadTime(stmt, stmt.getText(sf).slice(0, 40));
-    }
+    if (DEFINITION_ONLY.some((is) => is(stmt))) continue;
+    const where = stmt.getText(sf).slice(0, 40);
+    if (ts.isExpressionStatement(stmt)) sideEffects.push(`expression statement: ${stmt.getText(sf).slice(0, 60)}`);
+    scanLoadTime(stmt, where);
   }
   return { imports, globals, sideEffects };
 }
@@ -125,8 +169,9 @@ function violations(name, info) {
     }
     const mod = baseModule(raw);
     if (mod.startsWith(".")) {
-      const target = path.basename(raw);
-      if (!MODULES[target]) found.push(`${name}: imports unknown module ${raw}`);
+      // Modules live directly in src/, so a specifier is exactly "./<name>" (an optional .js is tolerated).
+      const target = /^\.\/[A-Za-z0-9_]+(\.js)?$/.test(raw) ? raw.slice(2).replace(/\.js$/, "") : undefined;
+      if (!target || !MODULES[target]) found.push(`${name}: imports unknown module ${raw} (add it to MODULES in test/architecture.test.cjs)`);
       else if (spec.layer === "core" && MODULES[target].layer !== "core") {
         found.push(`${name}: core must not import shell module ${raw}`);
       }
@@ -139,7 +184,7 @@ function violations(name, info) {
       found.push(`${name}: imports ${mod} (${why})`);
     }
   }
-  for (const g of info.globals) found.push(`${name}: uses networking global ${g}`);
+  for (const g of info.globals) found.push(`${name}: uses ${g} (networking global or dynamic code)`);
   for (const s of info.sideEffects) found.push(`${name}: module-load side effect: ${s}`);
   return found;
 }
@@ -147,8 +192,11 @@ function violations(name, info) {
 // ---- the real source tree ----
 
 test("every src file is classified and every classified file exists", () => {
-  const onDisk = fs.readdirSync(SRC).filter((f) => f.endsWith(".ts")).map((f) => path.basename(f, ".ts")).sort();
-  assert.deepEqual(onDisk, Object.keys(MODULES).sort(), "update MODULES in test/architecture.test.cjs (boundary change)");
+  assert.deepEqual(
+    listSources(),
+    Object.keys(MODULES).sort(),
+    "every file under src/ (subfolders included) must be classified in MODULES in test/architecture.test.cjs; that is a boundary change, see ARCHITECTURE.md",
+  );
 });
 
 test("src respects the core/shell boundary and the no-network, no-exec rules", () => {
@@ -203,7 +251,7 @@ const FORBIDDEN_IN_CORE = {
 
 for (const [label, source] of Object.entries(FORBIDDEN_IN_CORE)) {
   test(`checker rejects in core: ${label}`, () => {
-    assert.ok(check("core", source).length > 0, source);
+    assert.ok(check("core", source).some((v) => /import|uses /.test(v)), source);
   });
 }
 
@@ -224,11 +272,13 @@ const FORBIDDEN_EVERYWHERE = {
   "element access": `export const g = () => globalThis["fetch"]("x");`,
   "XMLHttpRequest": `export const x = () => new XMLHttpRequest();`,
   "WebSocket": `export const x = () => new WebSocket("x");`,
+  "eval": `export const x = () => eval("1");`,
+  "Function constructor": `export const x = () => new Function("return 1");`,
 };
 
 for (const [label, source] of Object.entries(FORBIDDEN_EVERYWHERE)) {
   test(`checker rejects in shell too: ${label}`, () => {
-    assert.ok(check("shell", source).length > 0, source);
+    assert.ok(check("shell", source).some((v) => /import|uses /.test(v)), source);
   });
 }
 
@@ -247,6 +297,16 @@ const LOAD_TIME_EFFECTS = {
   "top-level await": `export const x = await Promise.resolve(1);`,
   "bare expression": `console.log("loaded");`,
   "iife": `(() => { doIt(); })();`,
+  "top-level if": `if (cond) { boot(); }`,
+  "top-level try": `try { boot(); } catch {}`,
+  "static field": `export class A { static t = boot(); }`,
+  "static block": `export class A { static { boot(); } }`,
+  "computed class key": `export class A { [boot()] = 1; }`,
+  "class heritage": `export class A extends mk() {}`,
+  "decorator": `declare function d(c: unknown): void; @d export class A {}`,
+  "enum initializer": `export enum E { A = boot() }`,
+  "namespace body": `export namespace N { boot(); }`,
+  "tagged template": `export const t = tag\`x\`;`,
 };
 
 for (const [label, source] of Object.entries(LOAD_TIME_EFFECTS)) {
@@ -325,8 +385,10 @@ function blockNetwork(t) {
   trap(dns, "resolve", "dns.resolve");
   trap(require("node:tls"), "connect", "tls.connect");
   trap(require("node:dgram"), "createSocket", "dgram.createSocket");
-  trap(require("node:child_process"), "spawn", "child_process.spawn");
-  trap(require("node:child_process"), "exec", "child_process.exec");
+  for (const fn of ["spawn", "exec", "execFile", "fork", "spawnSync", "execSync", "execFileSync"]) {
+    trap(require("node:child_process"), fn, `child_process.${fn}`);
+  }
+  for (const fn of ["lookup", "resolve", "resolve4", "resolve6"]) trap(require("node:dns").promises, fn, `dns.promises.${fn}`);
   trap(globalThis, "fetch", "fetch");
   t.after(() => restore.reverse().forEach((r) => r()));
   return attempts;
@@ -334,7 +396,12 @@ function blockNetwork(t) {
 
 const tick = () => new Promise((r) => setImmediate(r));
 
+function requireCompiled() {
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "out", "extension.js")), "out/ is missing: run `npm run compile` first");
+}
+
 test("loading every module touches no host API and starts no timer", (t) => {
+  requireCompiled();
   const stub = createVscodeStub();
   stub.install();
   t.after(() => stub.restore());
@@ -346,6 +413,7 @@ test("loading every module touches no host API and starts no timer", (t) => {
 });
 
 test("activate, refresh, show usage and reveal make no network or process call", async (t) => {
+  requireCompiled();
   const attempts = blockNetwork(t);
   const home = makeCodexHome(t);
   const stub = createVscodeStub({ config: { "codexStatusBar.codexHome": home } });
@@ -360,9 +428,9 @@ test("activate, refresh, show usage and reveal make no network or process call",
   });
 
   ext.activate(stub.createContext());
-  for (let i = 0; i < 20 && !stub.state.statusBarItems[0].text; i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 300 && !stub.state.statusBarItems[0].text; i++) await new Promise((r) => setTimeout(r, 10));
   const item = stub.state.statusBarItems[0];
-  assert.match(item.text, /5h 42%/, "the real reader produced a snapshot");
+  assert.match(item.text, /5h 42%/, "the first refresh did not finish within 3s, or the real reader produced no snapshot");
 
   await stub.vscode.commands.executeCommand("codexStatusBar.refresh");
   await stub.vscode.commands.executeCommand("codexStatusBar.showUsage");
@@ -372,10 +440,18 @@ test("activate, refresh, show usage and reveal make no network or process call",
 
   assert.deepEqual(attempts, []);
   assert.deepEqual(errors, []);
+  // The only host command the extension itself issues is the OS reveal of the sessions folder.
+  const hostCalls = stub.state.commandCalls.filter((c) => !c.id.startsWith("codexStatusBar."));
+  assert.equal(hostCalls.length, 1);
+  assert.equal(hostCalls[0].id, "revealFileInOS");
+  assert.equal(hostCalls[0].args.length, 1);
+  assert.equal(hostCalls[0].args[0].scheme, "file");
+  assert.equal(hostCalls[0].args[0].fsPath, `${home}/sessions`);
   assert.equal(stub.state.quickPicks.length, 1);
 });
 
 test("rendered tooltip and picker contain no resource-loading or command content", async (t) => {
+  requireCompiled();
   const home = makeCodexHome(t);
   const stub = createVscodeStub({ config: { "codexStatusBar.codexHome": home } });
   stub.install();
@@ -387,10 +463,18 @@ test("rendered tooltip and picker contain no resource-loading or command content
 
   const bar = new StatusBar();
   bar.update(snapshot);
-  const rendered = JSON.stringify([stub.state.statusBarItems[0].tooltip, createUsageQuickPickItems(snapshot)]);
+  const populated = stub.state.statusBarItems[0].tooltip;
+  bar.update(null);
+  const empty = stub.state.statusBarItems[0].tooltip;
+  const rendered = JSON.stringify([populated, empty, createUsageQuickPickItems(snapshot)]);
   for (const pattern of [/https?:\/\//i, /!\[/, /<img/i, /<script/i, /<iframe/i, /\]\(command:/i, /command:/i]) {
     assert.doesNotMatch(rendered, pattern, `rendered content must not match ${pattern}`);
   }
-  assert.equal(stub.state.statusBarItems[0].tooltip.isTrusted, undefined, "tooltip must stay untrusted");
+  for (const tip of [populated, empty]) {
+    if (tip && typeof tip === "object") {
+      assert.notEqual(tip.isTrusted, true, "tooltip must stay untrusted");
+      assert.notEqual(tip.supportHtml, true, "tooltip must not render HTML");
+    }
+  }
   bar.dispose();
 });
