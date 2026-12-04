@@ -32,6 +32,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Check Stryker versions match
+        run: node scripts/checkStrykerVersions.cjs
       - name: Compile and test
         run: npm test
 

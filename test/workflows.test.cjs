@@ -217,4 +217,47 @@ test("fixtures: prose and comments mentioning npm are not commands", () => {
   assert.deepEqual(checkWorkflow(ok, "ok.yml"), []);
 });
 
+const { mismatch, strykerVersions } = require("../scripts/checkStrykerVersions.cjs");
+
+test("dependabot.yml pins schedules, cooldowns, prefixes, groups and ignores", () => {
+  const raw = fs.readFileSync(path.join(ROOT, ".github", "dependabot.yml"), "utf8");
+  const doc = YAML.parseDocument(raw, { uniqueKeys: true, merge: false });
+  assert.deepEqual(doc.errors, []);
+  const cfg = doc.toJS();
+  assert.equal(cfg.version, 2);
+  const [npm, actions] = cfg.updates;
+  assert.equal(npm["package-ecosystem"], "npm");
+  assert.equal(actions["package-ecosystem"], "github-actions");
+  for (const u of cfg.updates) {
+    assert.equal(u.schedule.interval, "weekly");
+    assert.equal(u.cooldown["default-days"], 7);
+  }
+  assert.equal(npm["commit-message"].prefix, "chore(deps)");
+  assert.equal(actions["commit-message"].prefix, "ci(deps)");
+  // Group precedence is file order: specific groups before the catch-all.
+  assert.deepEqual(Object.keys(npm.groups), ["oxlint", "stryker", "dev-dependencies"]);
+  assert.deepEqual(npm.groups.oxlint.patterns, ["oxlint", "oxlint-tsgolint"]);
+  assert.deepEqual(npm.groups.stryker.patterns, ["@stryker-mutator/*"]);
+  assert.deepEqual(npm.groups.stryker["update-types"], ["major", "minor", "patch"]);
+  assert.deepEqual(npm.groups["dev-dependencies"]["update-types"], ["minor", "patch"]);
+  assert.deepEqual(actions.groups.actions["update-types"], ["minor", "patch"]);
+  assert.deepEqual(npm.ignore, [
+    { "dependency-name": "@types/vscode", "update-types": ["version-update:semver-minor", "version-update:semver-major"] },
+    { "dependency-name": "@types/node", "update-types": ["version-update:semver-major"] },
+  ]);
+});
+
+test("ci.yml rejects mismatched Stryker versions after install", () => {
+  const doc = YAML.parse(fs.readFileSync(path.join(WORKFLOWS, "ci.yml"), "utf8"));
+  const runs = doc.jobs["compile-and-test"].steps.map((s) => s.run);
+  assert.ok(runs.includes("node scripts/checkStrykerVersions.cjs"));
+});
+
+test("Stryker version check: none installed or all equal pass, a lone bump fails", () => {
+  assert.equal(mismatch({}), false);
+  assert.equal(mismatch({ core: "9.0.0", runner: "9.0.0" }), false);
+  assert.equal(mismatch({ core: "9.1.0", runner: "9.0.0" }), true);
+  assert.deepEqual(strykerVersions(path.join(ROOT, "no-such-dir")), {});
+});
+
 module.exports = { checkWorkflow };
