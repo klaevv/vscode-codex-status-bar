@@ -8,3 +8,4 @@ src/**
 **/*.ts.map
 node_modules/**
 .claude/**
+.nvmrc

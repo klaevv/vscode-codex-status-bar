@@ -294,3 +294,19 @@ test("only the allow-listed workflows hold write scopes, and ci.yml none", () =>
 });
 
 module.exports = { checkWorkflow };
+
+test("the repo is on one Node major: .nvmrc, engines, @types/node and CI agree", () => {
+  const root = path.join(__dirname, "..");
+  const major = fs.readFileSync(path.join(root, ".nvmrc"), "utf8").trim();
+  assert.match(major, /^\d+$/, ".nvmrc must hold a bare major");
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  assert.equal(pkg.engines.node, `>=${major}`);
+  assert.ok(pkg.devDependencies["@types/node"].startsWith(`^${major}.`));
+  const doc = YAML.parse(fs.readFileSync(path.join(WORKFLOWS, "ci.yml"), "utf8"));
+  for (const [name, job] of Object.entries(doc.jobs)) {
+    const setup = job.steps.find((s) => String(s.uses).startsWith("actions/setup-node@"));
+    assert.ok(setup, `${name} sets up Node`);
+    assert.equal(setup.with["node-version-file"], ".nvmrc", `${name} reads .nvmrc`);
+    assert.equal(setup.with["node-version"], undefined, `${name} must not hardcode a version`);
+  }
+});
