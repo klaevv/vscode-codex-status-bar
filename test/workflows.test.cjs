@@ -124,7 +124,7 @@ function checkWorkflow(text, name) {
   if (concurrency) {
     const cip = get(concurrency, "cancel-in-progress");
     const v = cip && cip.value;
-    if (v === true || (typeof v === "string" && !v.includes("pull_request"))) {
+    if (v !== undefined && v !== false && v !== "${{ github.event_name == 'pull_request' }}") {
       violations.push(`${name}: concurrency may only cancel pull_request runs`);
     }
   }
@@ -134,6 +134,10 @@ function checkWorkflow(text, name) {
     const where = `${name} job ${id}`;
     const timeout = get(job.value, "timeout-minutes");
     if (!timeout || typeof timeout.value !== "number") violations.push(`${where}: timeout-minutes missing`);
+    const jobUses = get(job.value, "uses");
+    if (jobUses && !/^[^@\s]+@[0-9a-f]{40}$/.test(String(jobUses.value))) {
+      violations.push(`${where}: reusable workflow '${jobUses.value}' must be pinned to a 40-hex SHA`);
+    }
     const perms = get(job.value, "permissions");
     if (perms) checkPermissions(perms, `${where} permissions`, allowed, violations);
 
@@ -309,4 +313,12 @@ test("the repo is on one Node major: .nvmrc, engines, @types/node and CI agree",
     assert.equal(setup.with["node-version-file"], ".nvmrc", `${name} reads .nvmrc`);
     assert.equal(setup.with["node-version"], undefined, `${name} must not hardcode a version`);
   }
+});
+
+bad("cancel-in-progress that cancels everything but pull requests", wrap(`      - run: echo\n`, "concurrency:\n  group: g\n  cancel-in-progress: ${{ github.event_name != 'pull_request' }}\n"), /concurrency/);
+bad("an unpinned reusable workflow", wrap(`      - run: echo\n`).replace("    runs-on: ubuntu-latest\n", "    uses: owner/repo/.github/workflows/w.yml@main\n"), /reusable workflow/);
+
+test(".vscodeignore keeps repo tooling out of the packaged extension", () => {
+  const lines = fs.readFileSync(path.join(ROOT, ".vscodeignore"), "utf8").split("\n").map((l) => l.trim());
+  for (const entry of ["scripts/**", ".nvmrc", ".github/**", "test/**"]) assert.ok(lines.includes(entry), `${entry} must be ignored`);
 });

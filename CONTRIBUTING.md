@@ -1,6 +1,6 @@
 # Contributing
 
-Read [AGENTS.md](AGENTS.md) for the workflow and `npm run check` for the gate.
+Read [AGENTS.md](AGENTS.md) for the workflow and `npm run check` for the gate. Use the Node major in [.nvmrc](.nvmrc) (CI reads it too); `nvm use` picks it up.
 
 ## Settings that add or remove UI
 
