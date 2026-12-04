@@ -103,7 +103,14 @@ export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snap
     // can have an mtime older than the events it contains, so mtime does not
     // bound event time. Ties on event time keep the first file in scan order
     // (mtime descending, then path ascending).
-    const candidate = await lastRateLimitsInFile(file);
+    let candidate: Snapshot | null;
+    try {
+      candidate = await lastRateLimitsInFile(file);
+    } catch {
+      // An unreadable file (permissions, removed mid-read) must not hide the
+      // others. The error is dropped: it can carry the rollout path (#11).
+      continue;
+    }
     if (candidate && (!latest || candidate.capturedAt.getTime() > latest.capturedAt.getTime())) {
       latest = candidate;
     }
