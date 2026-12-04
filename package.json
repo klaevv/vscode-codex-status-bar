@@ -61,6 +61,7 @@
   "scripts": {
     "compile": "tsc -p ./",
     "test": "npm run compile && node --test --test-concurrency=1",
+    "check": "npm test",
     "watch": "tsc -watch -p ./",
     "vscode:prepublish": "npm run compile"
   },
