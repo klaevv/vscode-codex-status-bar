@@ -92,7 +92,7 @@ test("extension registers commands, polls, and shows usage", async (t) => {
 
   await stub.vscode.commands.executeCommand("codexStatusBar.openSessionsFolder");
   const reveal = stub.state.commandCalls.find((c) => c.id === "revealFileInOS");
-  assert.equal(reveal.args[0].fsPath, `${home}/sessions`);
+  assert.equal(reveal.args[0].fsPath, path.join(home, "sessions"));
 
   ext.deactivate();
   assert.equal(item.disposed, true);

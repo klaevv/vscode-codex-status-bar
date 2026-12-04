@@ -446,7 +446,7 @@ test("activate, refresh, show usage and reveal make no network or process call",
   assert.equal(hostCalls[0].id, "revealFileInOS");
   assert.equal(hostCalls[0].args.length, 1);
   assert.equal(hostCalls[0].args[0].scheme, "file");
-  assert.equal(hostCalls[0].args[0].fsPath, `${home}/sessions`);
+  assert.equal(hostCalls[0].args[0].fsPath, path.join(home, "sessions"));
   assert.equal(stub.state.quickPicks.length, 1);
 });
 

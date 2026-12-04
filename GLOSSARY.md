@@ -6,6 +6,10 @@ The words this repository uses for what the extension shows and how it is built.
 A JSONL file in which Codex CLI records one session, at `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (the root follows the Codex home setting). Its format is an undocumented Codex detail.
 _Avoid_: session file, log, transcript
 
+**Codex home**:
+The directory that holds Codex CLI data; the extension reads rollouts under its `sessions` folder. Set by `codexStatusBar.codexHome` (empty means `~/.codex`) as an absolute local-style path, or `~`/`~/` for your home directory. Only the user or remote machine value counts, never a workspace value.
+_Avoid_: Codex directory, data folder
+
 **Rate-limit window**:
 One usage allowance Codex reports, with a percent used, a length and a reset. Labeled by length (`5h`, `Day`, `Week`, `Month`, `Year`), falling back to `Usage` or `Secondary`. Example: `Week 10% · 2d 5h`.
 _Avoid_: quota, limit, bucket

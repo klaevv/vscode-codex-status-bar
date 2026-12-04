@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { readLatestSnapshot } = require("../out/reader");
+const { readLatestSnapshot, resolveSessionsDir } = require("../out/reader");
 const { getReset } = require("../out/reset");
 
 const fixturesDir = path.join(__dirname, "fixtures");
@@ -270,6 +270,65 @@ test("falls back to file mtime when an event timestamp is missing or invalid", a
       assert.equal(snapshot.capturedAt.toISOString(), mtime);
     }
   });
+});
+
+test("resolves native absolute paths and home-relative paths on POSIX and Windows", () => {
+  const posixHome = "/Users/example";
+  const windowsHome = String.raw`C:\Users\example`;
+
+  assert.equal(resolveSessionsDir(undefined, path.posix, posixHome), "/Users/example/.codex/sessions");
+  assert.equal(resolveSessionsDir("  ", path.win32, windowsHome), String.raw`C:\Users\example\.codex\sessions`);
+  assert.equal(resolveSessionsDir("~/.custom", path.posix, posixHome), "/Users/example/.custom/sessions");
+  assert.equal(resolveSessionsDir(String.raw`~\.custom`, path.win32, windowsHome), String.raw`C:\Users\example\.custom\sessions`);
+  assert.equal(resolveSessionsDir("~", path.posix, posixHome), "/Users/example/sessions");
+  assert.equal(resolveSessionsDir("/codex home", path.posix, posixHome), "/codex home/sessions");
+  assert.equal(resolveSessionsDir("D:/codex home", path.win32, windowsHome), String.raw`D:\codex home\sessions`);
+});
+
+test("null and undefined fall back to the default home", () => {
+  for (const input of [null, undefined]) {
+    assert.equal(resolveSessionsDir(input, path.posix, "/home/example"), "/home/example/.codex/sessions");
+  }
+  assert.equal(resolveSessionsDir(0, path.posix, "/home/example"), undefined);
+});
+
+test("trims surrounding whitespace from the configured home", () => {
+  assert.equal(resolveSessionsDir("/codex ", path.posix, "/home/example"), "/codex/sessions");
+  assert.equal(resolveSessionsDir("\n~/.custom\t", path.posix, "/home/example"), "/home/example/.custom/sessions");
+  assert.equal(resolveSessionsDir(" ./relative", path.posix, "/home/example"), undefined);
+});
+
+test("rejects ambiguous and remote path syntax on POSIX and Windows", () => {
+  for (const [pathApi, userHome] of [[path.posix, "/home/example"], [path.win32, "C:/Users/example"]]) {
+    for (const input of [
+      "//example.invalid/share",
+      "file://example.invalid/share",
+      "vscode-remote://example.invalid/home",
+      String.raw`\\example.invalid\share`,
+      String.raw`\\?\UNC\example.invalid\share`,
+      String.raw`\\.\C:\codex`,
+      String.raw`/\example.invalid/share`,
+      " ./relative",
+      "relative",
+      "C:relative",
+      "~another-user",
+      "/has\0nul",
+      0,
+      {},
+    ]) {
+      assert.equal(resolveSessionsDir(input, pathApi, userHome), undefined, JSON.stringify(input));
+    }
+  }
+  assert.equal(resolveSessionsDir(String.raw`/dir/../\example.invalid/share`, path.posix, "/home/example"), undefined);
+  assert.equal(resolveSessionsDir("/rooted", path.win32, "C:/Users/example"), undefined);
+  assert.equal(resolveSessionsDir("D:/absolute", path.posix, "/home/example"), undefined);
+});
+
+test("rejects a network home directory before default or tilde expansion", () => {
+  for (const setting of [undefined, "~/.custom"]) {
+    assert.equal(resolveSessionsDir(setting, path.posix, "//example.invalid/share"), undefined);
+    assert.equal(resolveSessionsDir(setting, path.win32, "//example.invalid/share"), undefined);
+  }
 });
 
 test("an unreadable rollout is skipped and the readable ones still produce a snapshot (#65)", async (t) => {
