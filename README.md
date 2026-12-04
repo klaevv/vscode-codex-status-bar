@@ -32,7 +32,7 @@ and [documentation index](https://learn.chatgpt.com/docs/llms.txt).
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `codexStatusBar.codexHome` | `""` | Codex home directory. Empty means `~/.codex`. |
+| `codexStatusBar.codexHome` | `""` | Absolute path to the Codex home directory. A leading `~/` uses your home directory. Empty means `~/.codex`. Set this in User Settings or Remote Settings for the extension host. |
 | `codexStatusBar.refreshIntervalSeconds` | `60` | How often to re-read the latest rollout file, in whole seconds (5–86400). |
 | `codexStatusBar.lookbackDays` | `7` | How many days back to search for rollout files (1–365). |
 
@@ -56,6 +56,10 @@ Press `F5` to launch an Extension Development Host.
 
 ## Privacy
 
+The extension reads the Codex home setting at user scope on the extension host.
+It rejects UNC paths, URLs, and paths relative to the working directory before
+reading rollouts or revealing the sessions folder.
+
 The extension works fully offline and makes no network requests, authentication
 or telemetry. It reads rollout files under the Codex home's `sessions` folder
 and writes no files of its own. Only rate-limit data, the captured time and
@@ -65,6 +69,8 @@ for the terms; known gaps are marked `TODO(#…)` there.
 
 ## Limitations
 
+- Choose a Codex home on local storage. The path check cannot identify network
+  mounts, mapped drives, or links to remote storage.
 - Codex `exec` mode may emit `rate_limits: null`; those events are skipped.
 - Usage only updates as often as Codex writes new rollout data.
 - Codex CLI rollout formats can change without notice because they are not a

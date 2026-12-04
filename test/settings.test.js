@@ -31,8 +31,8 @@ function makeRoot(t, daysAgo) {
   return root;
 }
 
-async function start(t, config) {
-  const stub = createVscodeStub({ config });
+async function start(t, config, workspaceConfig) {
+  const stub = createVscodeStub({ config, workspaceConfig });
   stub.install();
   t.after(() => stub.restore());
   const ext = stub.load("extension");
@@ -52,6 +52,32 @@ async function pickerLabels(stub) {
   if (stub.state.quickPicks.length === before) return null;
   return stub.state.quickPicks[before].items.map((i) => i.label);
 }
+
+test("the Codex home is declared machine-scoped", () => {
+  const manifest = require("../package.json");
+  assert.equal(manifest.contributes.configuration.properties[HOME].scope, "machine");
+});
+
+test("workspace Codex home values affect neither refresh nor folder reveal", async (t) => {
+  const userHome = makeRoot(t, 0);
+  const workspaceHome = makeRoot(t);
+  const { stub, item } = await start(t, { [HOME]: userHome }, { [HOME]: workspaceHome });
+
+  assert.match(item.text, SNAPSHOT_TEXT);
+  await stub.vscode.commands.executeCommand("codexStatusBar.openSessionsFolder");
+  const reveal = stub.state.commandCalls.find((call) => call.id === "revealFileInOS");
+  assert.equal(reveal?.args[0].fsPath, path.join(userHome, "sessions"));
+});
+
+test("an invalid user Codex home reaches neither the filesystem nor folder reveal", async (t) => {
+  const readDir = t.mock.method(fs, "readdirSync", () => []);
+  const { stub, item } = await start(t, { [HOME]: "file://example.invalid/share" });
+
+  assert.equal(item.text, PLACEHOLDER);
+  await stub.vscode.commands.executeCommand("codexStatusBar.openSessionsFolder");
+  assert.equal(readDir.mock.callCount(), 0);
+  assert.equal(stub.state.commandCalls.some((call) => call.id === "revealFileInOS"), false);
+});
 
 test("changing the Codex home alternates snapshot -> placeholder -> snapshot", async (t) => {
   const withData = makeRoot(t, 0);

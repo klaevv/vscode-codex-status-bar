@@ -13,14 +13,25 @@ export interface ReaderOptions {
   now?: Date;
 }
 
-export function resolveCodexHome(codexHome?: string): string {
-  if (codexHome && codexHome.trim().length > 0) {
-    if (codexHome.startsWith("~")) {
-      return path.join(os.homedir(), codexHome.slice(1));
-    }
-    return codexHome;
-  }
-  return path.join(os.homedir(), ".codex");
+// Check path syntax before any I/O. On Windows, isAbsolute also accepts UNC
+// paths and paths rooted on the current drive, so require a drive letter.
+export function resolveSessionsDir(
+  codexHome?: unknown,
+  pathApi = path,
+  userHome = os.homedir(),
+): string | undefined {
+  if (codexHome !== undefined && typeof codexHome !== "string") return undefined;
+  const configured = codexHome?.trim() ? codexHome : "~/.codex";
+  const windows = pathApi.sep === "\\";
+  const homeRelative = configured === "~" || configured.startsWith("~/") ||
+    (windows && configured.startsWith("~\\"));
+  const root = homeRelative ? userHome : configured;
+  const localPrefix = windows ? /^[a-z]:[\\/]/i : /^\/(?![\\/])/;
+  if (configured.includes("\0") || root.includes("\0") || !localPrefix.test(root)) return undefined;
+
+  const homeSuffix = homeRelative ? configured.slice(1) : "";
+  const sessionsDir = pathApi.join(root, homeSuffix, "sessions");
+  return localPrefix.test(sessionsDir) ? sessionsDir : undefined;
 }
 
 interface RolloutFile {
@@ -92,8 +103,8 @@ async function lastRateLimitsInFile(file: RolloutFile): Promise<Snapshot | null>
 }
 
 export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snapshot | null> {
-  const home = resolveCodexHome(opts.codexHome);
-  const sessionsDir = path.join(home, "sessions");
+  const sessionsDir = resolveSessionsDir(opts.codexHome);
+  if (!sessionsDir) return null;
   const lookbackDays = normalizeLookbackDays(opts.lookbackDays);
   const now = opts.now && Number.isFinite(opts.now.getTime()) ? opts.now : new Date();
   let latest: Snapshot | null = null;

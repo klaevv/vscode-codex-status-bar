@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { createCoalescedRunner } from "./coalescedTask";
 import { normalizeRefreshIntervalSeconds } from "./limits";
-import { readLatestSnapshot, resolveCodexHome } from "./reader";
+import { readLatestSnapshot, resolveSessionsDir } from "./reader";
 import { createUsageQuickPickItems, StatusBar } from "./statusBar";
 import { Snapshot } from "./types";
 
@@ -10,7 +10,8 @@ let current: Activation | undefined;
 function getConfig() {
   const c = vscode.workspace.getConfiguration("codexStatusBar");
   return {
-    codexHome: c.get<string>("codexHome", ""),
+    // Read only the user value even if VS Code supplies a workspace override.
+    codexHome: c.inspect<string>("codexHome")?.globalValue,
     refreshIntervalSeconds: c.get<number>("refreshIntervalSeconds", 60),
     lookbackDays: c.get<number>("lookbackDays", 7),
   };
@@ -96,8 +97,14 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("codexStatusBar.refresh", () => activation.refresh()),
     vscode.commands.registerCommand("codexStatusBar.showUsage", () => activation.showUsage()),
     vscode.commands.registerCommand("codexStatusBar.openSessionsFolder", async () => {
-      const home = resolveCodexHome(getConfig().codexHome);
-      await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(`${home}/sessions`));
+      const sessionsDir = resolveSessionsDir(getConfig().codexHome);
+      if (!sessionsDir) {
+        await vscode.window.showInformationMessage(
+          "Set Codex home to an absolute path on this machine in User Settings.",
+        );
+        return;
+      }
+      await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(sessionsDir));
     }),
   );
 

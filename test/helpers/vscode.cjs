@@ -24,7 +24,7 @@ class ThemeColor {
   }
 }
 
-function createVscodeStub({ config = {} } = {}) {
+function createVscodeStub({ config = {}, workspaceConfig = {} } = {}) {
   const state = {
     config: { ...config },
     commands: new Map(),
@@ -89,7 +89,16 @@ function createVscodeStub({ config = {} } = {}) {
         return {
           get: (key, fallback) => {
             const full = `${section}.${key}`;
+            if (full in workspaceConfig) return workspaceConfig[full];
             return full in state.config ? state.config[full] : fallback;
+          },
+          inspect: (key) => {
+            const full = `${section}.${key}`;
+            return {
+              key: full,
+              globalValue: state.config[full],
+              workspaceValue: workspaceConfig[full],
+            };
           },
         };
       },
