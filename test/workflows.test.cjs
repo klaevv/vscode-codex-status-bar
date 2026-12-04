@@ -19,7 +19,13 @@ const ROOT = path.join(__dirname, "..");
 const WORKFLOWS = path.join(ROOT, ".github", "workflows");
 
 // Per-workflow write scopes beyond contents: read. Anything else is a violation.
-const WRITE_ALLOWLIST = {};
+// scorecard.yml: exception to the read-only defaults, limited to that workflow;
+// the Scorecard action needs id-token to publish results and security-events to
+// upload SARIF. codeql.yml only uploads SARIF.
+const WRITE_ALLOWLIST = {
+  "codeql.yml": ["security-events"],
+  "scorecard.yml": ["security-events", "id-token"],
+};
 
 const INSTALL_SUBCOMMANDS = new Set(["ci", "install", "i", "add", "install-test", "it", "install-ci-test", "cit", "update", "up"]);
 const UNSUPPORTED_INSTALLERS = new Set(["yarn", "pnpm", "bun"]);
@@ -258,6 +264,33 @@ test("Stryker version check: none installed or all equal pass, a lone bump fails
   assert.equal(mismatch({ core: "9.0.0", runner: "9.0.0" }), false);
   assert.equal(mismatch({ core: "9.1.0", runner: "9.0.0" }), true);
   assert.deepEqual(strykerVersions(path.join(ROOT, "no-such-dir")), {});
+});
+
+const load = (file) => YAML.parse(fs.readFileSync(path.join(WORKFLOWS, file), "utf8"));
+
+test("codeql.yml scans JavaScript/TypeScript and Actions from trusted triggers", () => {
+  const wf = load("codeql.yml");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["pull_request", "push", "schedule"]);
+  assert.deepEqual(wf.on.push.branches, ["main"]);
+  assert.deepEqual(wf.jobs.analyze.strategy.matrix.language, ["javascript-typescript", "actions"]);
+  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.deepEqual(wf.jobs.analyze.permissions, { contents: "read", "security-events": "write" });
+});
+
+test("scorecard.yml runs only from trusted triggers with minimal write scopes", () => {
+  const wf = load("scorecard.yml");
+  assert.deepEqual(Object.keys(wf.on).sort(), ["branch_protection_rule", "push", "schedule"]);
+  assert.deepEqual(wf.on.push.branches, ["main"]);
+  assert.deepEqual(wf.permissions, { contents: "read" });
+  assert.deepEqual(wf.jobs.analysis.permissions, { contents: "read", "security-events": "write", "id-token": "write" });
+});
+
+test("only the allow-listed workflows hold write scopes, and ci.yml none", () => {
+  for (const file of fs.readdirSync(WORKFLOWS)) {
+    const wf = load(file);
+    const writes = Object.values(wf.jobs).flatMap((j) => Object.entries(j.permissions || {}).filter(([, v]) => v === "write").map(([k]) => k));
+    assert.deepEqual(writes.sort(), (WRITE_ALLOWLIST[file] || []).slice().sort(), file);
+  }
 });
 
 module.exports = { checkWorkflow };
