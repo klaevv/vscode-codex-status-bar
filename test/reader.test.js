@@ -297,3 +297,24 @@ test("an unreadable rollout is skipped and the readable ones still produce a sna
     assert.match(snapshot.sourceFile, /rollout-readable\.jsonl$/);
   });
 });
+
+test("when every rollout is unreadable the read resolves to null instead of rejecting (#65)", async (t) => {
+  const root = createSessionHome(["2026", "08", "26"], [
+    { name: "rollout-locked.jsonl", fixture: "newer-event.jsonl", mtime: "2026-08-26T11:00:00.000Z" },
+  ]);
+  const locked = path.join(root, "sessions", "2026", "08", "26", "rollout-locked.jsonl");
+  fs.chmodSync(locked, 0o000);
+  t.after(() => {
+    fs.chmodSync(locked, 0o644);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  try {
+    fs.readFileSync(locked);
+    t.skip("permissions are not enforced here (root or Windows)");
+    return;
+  } catch {
+    // unreadable, as the test needs
+  }
+  const snapshot = await readLatestSnapshot({ codexHome: root, lookbackDays: 7, now: new Date("2026-08-26T12:00:00.000Z") });
+  assert.equal(snapshot, null);
+});

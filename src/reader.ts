@@ -107,8 +107,11 @@ export async function readLatestSnapshot(opts: ReaderOptions = {}): Promise<Snap
     try {
       candidate = await lastRateLimitsInFile(file);
     } catch {
-      // An unreadable file (permissions, removed mid-read) must not hide the
-      // others. The error is dropped: it can carry the rollout path (#11).
+      // Unreadable (permissions, vanished before open, I/O error): skip the whole
+      // file, partial lines included, so it cannot hide the others. Silent on
+      // purpose: the error can carry the rollout path, and redacted
+      // observability belongs to #11. If every file is skipped the result is
+      // null, shown like "no data".
       continue;
     }
     if (candidate && (!latest || candidate.capturedAt.getTime() > latest.capturedAt.getTime())) {
