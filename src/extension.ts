@@ -33,6 +33,7 @@ class Activation {
       snapshot = await readLatestSnapshot(getConfig());
     } catch (err) {
       if (this.isStale(generation)) return;
+      // TODO(#11): redact the error; it can include the rollout path.
       console.error("[codex-status-bar] read failed:", err);
       snapshot = null;
     }

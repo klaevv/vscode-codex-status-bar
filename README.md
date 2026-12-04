@@ -54,6 +54,15 @@ npm test
 
 Press `F5` to launch an Extension Development Host.
 
+## Privacy
+
+The extension works fully offline and makes no network requests, authentication
+or telemetry. It reads rollout files under the Codex home's `sessions` folder
+and writes nothing. Only rate-limit windows, the captured time and the rollout
+path are kept, in memory. The status bar tooltip shows that rollout path. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for the invariants and [GLOSSARY.md](GLOSSARY.md)
+for the terms.
+
 ## Limitations
 
 - Codex `exec` mode may emit `rate_limits: null`; those events are skipped.

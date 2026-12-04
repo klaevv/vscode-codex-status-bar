@@ -1,0 +1,50 @@
+# Codex Status Bar architecture
+
+The invariants hold in every change; the priorities decide the rest. Terms are in [GLOSSARY.md](GLOSSARY.md). Mark a known deviation with `TODO(#issue)`, naming an issue on the roadmap in [#5](https://github.com/klaevv/vscode-codex-status-bar/issues/5).
+
+## Invariants
+
+1. **Offline.** All shipped behavior works fully offline: activation, refresh, automatic polling and every command. The extension starts no outbound network request, authentication or telemetry, directly or through VS Code APIs or rendered content (no remote images, links that load, or webviews). CI, dependency installation and release publishing are separate build-time operations.
+2. **Nothing persisted.** The extension writes no file, setting or cache of its own.
+3. **Read-only, under the sessions root.** Disk reads are limited to rollout files under `<Codex home>/sessions` for the selected Codex home; nothing is written there. TODO(#11): the Codex home setting is not yet checked against symlinks or paths outside the intended root.
+4. **Only validated rate-limit fields are kept.** The in-memory snapshot holds the rate-limit windows, the captured time and the source path. No conversation text is retained. TODO(#11): window fields are not yet type-validated at parse time.
+5. **Diagnostics are redacted.** Logs carry no rollout content. TODO(#11): a failed read logs the raw error, which can include the rollout path.
+6. **Build and release are trusted.** Who can change CI, dependencies, scripts and publishing is controlled by the maintainer. Tracked in [#8](https://github.com/klaevv/vscode-codex-status-bar/issues/8) and [#14](https://github.com/klaevv/vscode-codex-status-bar/issues/14).
+7. **Package contents are checked.** The shipped archive holds only what is intended. TODO(#45): no archive check exists yet.
+
+Two user-visible paths involve file locations:
+
+- **Open Sessions Folder** asks the OS to reveal the sessions directory. It runs only when the user invokes the command.
+- **The tooltip** shows the full path of the rollout file the snapshot came from (`Source: …`). Nothing else about the path leaves the status bar.
+
+**Design principle.** Prefer offline approaches in every design decision. Keep functionality available without connectivity and remote services out of the runtime design.
+
+## Priorities
+
+Supply chain and release integrity, then local data handling, then robustness, then ordinary bugs; inside the invariants, modularity, then maintainability, then security, then speed ([why](docs/adr/0001-quality-priorities.md)). Extend what exists before adding something new.
+
+## Modularity
+
+- **The pure core computes; the shell wires.** Write logic as a function of bytes, text or a snapshot handed in. The shell connects it to VS Code, the disk and timers. The architecture test (planned in [#22](https://github.com/klaevv/vscode-codex-status-bar/issues/22)) assigns every module a side.
+- **One concern, one home.** Disk access lives in the reader only.
+- **No side effects at module top level.** Registration, timers and I/O happen on activation.
+
+## Maintainability
+
+Keep mechanism details in code and tests, and this file to rules. Use the terms in the glossary in docs, comments and user-facing text.
+
+## Security
+
+The threat is a hostile or corrupt rollout file or setting. Most severe first: a refresh that hangs or exhausts resources, a read outside the sessions root, prototype pollution from parsed JSON, and conversation text leaving the process. A wrong or stale figure is a bug, not a security issue.
+
+## Speed
+
+Speed is last. The extension does little work: it reads recent rollout files on a timer. Measure activation and refresh before optimising ([#46](https://github.com/klaevv/vscode-codex-status-bar/issues/46)).
+
+## Boundary changes
+
+Anything that widens what the extension reaches, stores, reads or runs, or who controls its build and release, needs the maintainer's sign-off first. That includes network hosts, persistence, dependencies, telemetry, activation, workflows, scripts and `.claude/`. Update the README's Privacy section in the same change.
+
+## Verification
+
+`npm run check` passes, and a behavior change gets a regression test. Invariants are enforced by tests as they land; until then review them by hand with the [adversarial review](.claude/skills/adversarial-review/SKILL.md). Exercise host behavior with F5.
