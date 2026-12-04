@@ -3,7 +3,7 @@
 The words this repository uses for what the extension shows and how it is built. Docs, comments and user-facing text use the canonical term; code identifiers keep their current names.
 
 **Rollout**:
-A JSONL file in which Codex CLI records one session, at `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`. Its format is an undocumented Codex detail.
+A JSONL file in which Codex CLI records one session, at `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (the root follows the Codex home setting). Its format is an undocumented Codex detail.
 _Avoid_: session file, log, transcript
 
 **Rate-limit window**:
@@ -19,7 +19,7 @@ When Codex recorded the snapshot's event: the event's timestamp, or the rollout'
 _Avoid_: updated at, read time
 
 **Reset**:
-The moment a rate-limit window's usage returns to zero, as an absolute time (`resets_at`) or relative to the captured time (`resets_in_seconds`). The status bar shows the time remaining (`5h 40% · 3h 10m`); the tooltip and picker show the exact time (`Resets …`).
+The moment a rate-limit window's usage returns to zero, as an absolute time (`resets_at`) or relative to the captured time (`resets_in_seconds`). The status bar shows the time remaining (`5h 40% · 3h 10m`); the tooltip (`resets …`) and the picker (`Resets …`) show the exact time.
 _Avoid_: renewal, expiry
 
 **Refresh**:

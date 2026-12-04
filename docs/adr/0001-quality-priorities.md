@@ -1,6 +1,6 @@
 # Quality priorities
 
-Status: proposed, pending maintainer sign-off.
+Status: proposed. It becomes accepted when the maintainer merges the PR that adds it; change this line to `accepted` then.
 
 When concerns conflict, the project ranks them: supply chain and release integrity, then local data handling, then robustness, then ordinary bugs. Inside the invariants in [ARCHITECTURE.md](../../ARCHITECTURE.md#invariants), which no tradeoff overrides, design choices favor modularity, then maintainability, then security, then speed.
 

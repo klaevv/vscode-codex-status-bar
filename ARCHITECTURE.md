@@ -1,14 +1,14 @@
 # Codex Status Bar architecture
 
-The invariants hold in every change; the priorities decide the rest. Terms are in [GLOSSARY.md](GLOSSARY.md). Mark a known deviation with `TODO(#issue)`, naming an issue on the roadmap in [#5](https://github.com/klaevv/vscode-codex-status-bar/issues/5).
+The invariants hold in every change; the priorities decide the rest. Terms are in [GLOSSARY.md](GLOSSARY.md). Mark a known deviation with `TODO(#issue)`, naming an issue on the roadmap in [#5](https://github.com/klaevv/vscode-codex-status-bar/issues/5) or a child of one.
 
 ## Invariants
 
-1. **Offline.** All shipped behavior works fully offline: activation, refresh, automatic polling and every command. The extension starts no outbound network request, authentication or telemetry, directly or through VS Code APIs or rendered content (no remote images, links that load, or webviews). CI, dependency installation and release publishing are separate build-time operations.
+1. **Offline.** All shipped behavior works fully offline: activation, refresh, automatic polling and every command. The extension starts no outbound network request, authentication or telemetry, directly or through VS Code APIs or rendered content (no remote images, links that load, or webviews). TODO(#11): the tooltip does not yet escape the rollout path it prints as Markdown. CI, dependency installation and release publishing are separate build-time operations.
 2. **Nothing persisted.** The extension writes no file, setting or cache of its own.
-3. **Read-only, under the sessions root.** Disk reads are limited to rollout files under `<Codex home>/sessions` for the selected Codex home; nothing is written there. TODO(#11): the Codex home setting is not yet checked against symlinks or paths outside the intended root.
-4. **Only validated rate-limit fields are kept.** The in-memory snapshot holds the rate-limit windows, the captured time and the source path. No conversation text is retained. TODO(#11): window fields are not yet type-validated at parse time.
-5. **Diagnostics are redacted.** Logs carry no rollout content. TODO(#11): a failed read logs the raw error, which can include the rollout path.
+3. **Read-only, under the sessions root.** Disk reads are limited to rollout files under `<Codex home>/sessions` for the selected Codex home; nothing is written there. Directory symlinks are currently followed. TODO(#11): the Codex home setting is not yet checked against symlinks or paths outside the intended root.
+4. **Only rate-limit data is kept.** The in-memory snapshot holds the rate-limit windows, the captured time and the source path; nothing else from a rollout line is retained. TODO(#11): window objects are stored as parsed, so their fields are not yet validated or allowlisted.
+5. **Diagnostics are redacted.** Logs carry no rollout content or paths. TODO(#11): a failed read logs the raw error, which can include the rollout path.
 6. **Build and release are trusted.** Who can change CI, dependencies, scripts and publishing is controlled by the maintainer. Tracked in [#8](https://github.com/klaevv/vscode-codex-status-bar/issues/8) and [#14](https://github.com/klaevv/vscode-codex-status-bar/issues/14).
 7. **Package contents are checked.** The shipped archive holds only what is intended. TODO(#45): no archive check exists yet.
 
@@ -35,7 +35,7 @@ Keep mechanism details in code and tests, and this file to rules. Use the terms 
 
 ## Security
 
-The threat is a hostile or corrupt rollout file or setting. Most severe first: a refresh that hangs or exhausts resources, a read outside the sessions root, prototype pollution from parsed JSON, and conversation text leaving the process. A wrong or stale figure is a bug, not a security issue.
+The threat is a hostile or corrupt rollout file or setting. It covers conversation text leaving the process, a read outside the sessions root, a refresh that hangs or exhausts resources, and prototype pollution from parsed JSON. TODO(#11): refreshes are not yet bounded by file size or file count. A wrong or stale figure is a bug, not a security issue.
 
 ## Speed
 
