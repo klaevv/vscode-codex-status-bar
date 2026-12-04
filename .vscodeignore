@@ -7,3 +7,4 @@ src/**
 **/*.ts
 **/*.ts.map
 node_modules/**
+.claude/**
