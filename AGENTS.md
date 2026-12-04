@@ -19,7 +19,7 @@ VS Code extension (TypeScript) that reads Codex rollout JSONL files under `~/.co
 - Fix lint findings in the code. Add a disable comment only with a reason and a mention of the maintainer in the PR.
 - Add or update tests with each behavior change. Keep `src/` free of runtime dependencies unless the issue says otherwise.
 - Do not weaken a check, test or setting to make something pass. Report the failure instead.
-- Run a review pass before marking a PR ready.
+- Run the [adversarial review](.claude/skills/adversarial-review/SKILL.md) before marking a PR ready. It defines the merge bar and what to record under Verification.
 
 ## Reporting
 
