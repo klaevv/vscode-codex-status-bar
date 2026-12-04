@@ -4,7 +4,7 @@ VS Code extension (TypeScript) that reads Codex rollout JSONL files under `~/.co
 
 ## Read first
 
-1. Architecture doc: read it before changing code, once it exists (planned in epic #7). Until then read `src/` directly; it is small.
+1. [ARCHITECTURE.md](ARCHITECTURE.md): read it before changing code; invariants and priorities. Terms are in [GLOSSARY.md](GLOSSARY.md), the ranking rationale in [docs/adr/0001-quality-priorities.md](docs/adr/0001-quality-priorities.md). Read `src/` for mechanism; it is small.
 2. The issue you are working on, including its Acceptance and Verify sections.
 
 ## Commands
